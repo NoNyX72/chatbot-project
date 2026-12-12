@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Чат-бот</title>
+    <style>
+        body { font-family: sans-serif; background: #eee; display: flex; justify-content: center; padding-top: 50px; }
+        .box { width: 400px; background: white; padding: 20px; border-radius: 10px; }
+        #chat { height: 300px; overflow-y: scroll; border: 1px solid #ccc; padding: 10px; margin-bottom: 10px; }
+        .msg { margin: 5px 0; padding: 8px; border-radius: 5px; width: fit-content; max-width: 80%; }
+        .user { background: #007bff; color: white; margin-left: auto; }
+        .bot { background: #ddd; }
+        input, button { padding: 10px; margin-top: 5px; width: 100%; box-sizing: border-box; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+<div class="box">
+    <div id="auth">
+        <h3>Вход</h3>
+        <input type="text" id="user" placeholder="Логин">
+        <input type="password" id="pass" placeholder="Пароль">
+        <button onclick="login()">Войти</button>
+        <button onclick="register()">Регистрация</button>
+    </div>
+    <div id="chat-block" class="hidden">
+        <div id="chat"></div>
+        <input type="text" id="text" placeholder="Сообщение..." onkeypress="if(event.key==='Enter') send()">
+        <button onclick="send()">Отправить</button>
+        <button onclick="clearChat()">Очистить</button>
+    </div>
+</div>
+<script>
+    const API = "http://127.0.0.1:8000";
+    let token = localStorage.getItem("token");
+    if (token) showChat();
+
+    async function register() {
+        const u = document.getElementById("user").value, p = document.getElementById("pass").value;
+        const res = await fetch(`${API}/auth/register`, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({username: u, password: p})
+        });
+        alert(res.ok ? "Успех!" : "Ошибка регистрации");
+    }
+
+    async function login() {
+        const u = document.getElementById("user").value, p = document.getElementById("pass").value;
+        const res = await fetch(`${API}/auth/login`, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({username: u, password: p})
+        });
+        if (res.ok) {
+            const data = await res.json();
+            localStorage.setItem("token", data.access_token);
+            token = data.access_token;
+            showChat();
+        } else alert("Неверный логин или пароль");
+    }
+
+    function showChat() {
+        document.getElementById("auth").classList.add("hidden");
+        document.getElementById("chat-block").classList.remove("hidden");
+        if (!localStorage.getItem("sessionId")) {
+            fetch(`${API}/chat/session`, {
+                method: "POST", headers: {"Authorization": `Bearer ${token}`}
+            }).then(r => r.json()).then(d => localStorage.setItem("sessionId", d.id));
+        }
+    }
+
+    async function send() {
+        const input = document.getElementById("text");
+        const text = input.value.trim();
+        if (!text) return;
+        input.value = "";
+        addMsg(text, "user");
+        const sessionId = Number(localStorage.getItem("sessionId")) || 1;
+        try {
+            const res = await fetch(`${API}/chat/message`, {
+                method: "POST",
+                headers: {"Content-Type": "application/json", "Authorization": `Bearer ${token}`},
+                body: JSON.stringify({ session_id: sessionId, text: text })
+            });
+            const data = await res.json();
+            addMsg(res.ok ? data.bot_message.text : "Ошибка: " + JSON.stringify(data.detail), "bot");
+        } catch (e) { addMsg("Ошибка сети", "bot"); }
+    }
+
+    function addMsg(text, sender) {
+        const chat = document.getElementById("chat");
+        const div = document.createElement("div");
+        div.className = `msg ${sender}`;
+        div.innerText = text;
+        chat.appendChild(div);
+        chat.scrollTop = chat.scrollHeight;
+    }
+
+    function clearChat() { document.getElementById("chat").innerHTML = ""; }
+</script>
+</body>
+</html>
